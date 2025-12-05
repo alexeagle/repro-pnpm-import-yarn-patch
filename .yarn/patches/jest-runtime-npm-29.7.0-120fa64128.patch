@@ -1,0 +1,87 @@
+diff --git a/build/index.js b/build/index.js
+index 01cb4206525dab0e564e07366bb0de1cc68ae2d1..04e82890eb9db3874b51520b5a3e0724bf31f19e 100644
+--- a/build/index.js
++++ b/build/index.js
+@@ -1394,18 +1394,24 @@ class Runtime {
+     Object.defineProperty(module, 'require', {
+       value: this._createRequireImplementation(module, options)
+     });
+-    const transformedCode = this.transformFile(filename, options);
+     let compiledFunction = null;
+-    const script = this.createScriptFromCode(transformedCode, filename);
+-    let runScript = null;
+     const vmContext = this._environment.getVmContext();
+     if (vmContext) {
+-      runScript = script.runInContext(vmContext, {
+-        filename
+-      });
+-    }
+-    if (runScript !== null) {
+-      compiledFunction = runScript[EVAL_RESULT_VARIABLE];
++      try {
++        compiledFunction = _vm().compileFunction(
++          this.transformFile(filename, options),
++          this.constructInjectedModuleParameters(),
++          {
++            filename,
++            parsingContext: vmContext,
++            // memory leaks when importModuleDynamically is implemented
++            // // @ts-expect-error: Experimental ESM API
++            // importModuleDynamically: () => {}
++          },
++        );
++      } catch (e) {
++        throw (0, _transform().handlePotentialSyntaxError)(e);
++      }
+     }
+     if (compiledFunction === null) {
+       this._logFormattedReferenceError(
+@@ -1497,38 +1503,6 @@ class Runtime {
+     }
+     return transformedFile.code;
+   }
+-  createScriptFromCode(scriptSource, filename) {
+-    try {
+-      const scriptFilename = this._resolver.isCoreModule(filename)
+-        ? `jest-nodejs-core-${filename}`
+-        : filename;
+-      return new (_vm().Script)(this.wrapCodeInModuleWrapper(scriptSource), {
+-        columnOffset: this._fileTransforms.get(filename)?.wrapperLength,
+-        displayErrors: true,
+-        filename: scriptFilename,
+-        // @ts-expect-error: Experimental ESM API
+-        importModuleDynamically: async specifier => {
+-          (0, _jestUtil().invariant)(
+-            runtimeSupportsVmModules,
+-            'You need to run with a version of node that supports ES Modules in the VM API. See https://jestjs.io/docs/ecmascript-modules'
+-          );
+-          const context = this._environment.getVmContext?.();
+-          (0, _jestUtil().invariant)(
+-            context,
+-            'Test environment has been torn down'
+-          );
+-          const module = await this.resolveModule(
+-            specifier,
+-            scriptFilename,
+-            context
+-          );
+-          return this.linkAndEvaluateModule(module);
+-        }
+-      });
+-    } catch (e) {
+-      throw (0, _transform().handlePotentialSyntaxError)(e);
+-    }
+-  }
+   _requireCoreModule(moduleName, supportPrefix) {
+     const moduleWithoutNodePrefix =
+       supportPrefix && moduleName.startsWith('node:')
+@@ -2194,9 +2168,6 @@ class Runtime {
+       )}`
+     );
+   }
+-  wrapCodeInModuleWrapper(content) {
+-    return `${this.constructModuleWrapperStart() + content}\n}});`;
+-  }
+   constructModuleWrapperStart() {
+     const args = this.constructInjectedModuleParameters();
+     return `({"${EVAL_RESULT_VARIABLE}":function(${args.join(',')}){`;

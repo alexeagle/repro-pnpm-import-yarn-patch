@@ -1,0 +1,7 @@
+{
+    "private": true,
+    "devDependencies": {
+        "jest-runtime": "patch:jest-runtime@npm%3A29.7.0#~/.yarn/patches/jest-runtime-npm-29.7.0-120fa64128.patch"
+    },
+    "packageManager": "yarn@4.10.3"
+}
