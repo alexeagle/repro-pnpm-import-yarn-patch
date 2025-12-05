@@ -1,0 +1,2 @@
+patchedDependencies:
+  jest-runtime: patches/jest-runtime.patch
